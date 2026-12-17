@@ -1,0 +1,37 @@
+.sp-root { --fg: var(--st-text-color, #31333f); --bg: var(--st-background-color, #ffffff);
+  --bd: var(--st-border-color, rgba(49, 51, 63, .2));
+  --muted: color-mix(in srgb, var(--fg) 60%, transparent);
+  --faint: color-mix(in srgb, var(--fg) 13%, transparent);
+  font-family: var(--st-font, "Source Sans Pro", sans-serif); color: var(--fg); font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.lbl { font-weight: 600; font-size: 13px; margin-right: 2px; }
+.muted { color: var(--muted); font-size: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 9px;
+  border-radius: 999px; border: 1px solid var(--bd); background: var(--bg); color: var(--fg);
+  font: inherit; font-size: 13px; cursor: pointer; }
+.chip:hover { border-color: var(--muted); }
+.chip.off { color: var(--muted); }
+.chip.off .name { text-decoration: line-through; }
+.sw { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box;
+  background: var(--c); border: 2px solid var(--c); }
+.chip.off .sw { background: transparent; }
+.del { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  color: var(--muted); line-height: 1; }
+.del:hover { background: var(--faint); color: var(--fg); }
+button.act, select, input { font: inherit; font-size: 13px; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--bd); border-radius: 6px; padding: 2px 8px; height: 26px; box-sizing: border-box; }
+button.act { cursor: pointer; }
+button.act:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+input[type=number] { width: 68px; }
+.hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+.plot { position: relative; }
+svg { display: block; user-select: none; touch-action: none; cursor: crosshair; }
+svg text { fill: var(--fg); font-size: 11px; font-family: inherit; }
+svg text.m { fill: var(--muted); }
+svg text.cnt { font-size: 10px; font-weight: 600; }
+.tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--bd);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1.35; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14); z-index: 2; }
+.tip .k { color: var(--muted); }
+.foot { color: var(--muted); font-size: 12px; margin-top: 2px; }
