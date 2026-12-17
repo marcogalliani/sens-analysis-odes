@@ -16,13 +16,6 @@ from ..model import get_par, measured_curves, theta_from_knobs, trajectory_sensi
 
 
 @st.cache_data(show_spinner=False)
-def curves(par_key, ic_mode, knobs, T_star, temps, t_end, n_points=801):
-    """(t, y): y(t) per temperature on [0, t_end], k_ref = knobs[-1] at T*."""
-    t = np.linspace(0.0, float(t_end), n_points)
-    return t, measured_curves(get_par(par_key, ic_mode), theta_from_knobs(*knobs), temps, T_star, t)
-
-
-@st.cache_data(show_spinner=False)
 def extended_curves(par_key, ic_mode, knobs, T_star, temps, t_h, t_end, n_study=241, n_all=481):
     """(t, y): y(t) per temperature on the study window [0, t_h] (n_study points, t_h exact)
     followed, when t_end > t_h, by its extension to t_end (the points of an n_all grid on

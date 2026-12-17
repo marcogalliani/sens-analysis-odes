@@ -29,6 +29,7 @@ input[type=number] { width: 68px; }
 svg { display: block; user-select: none; touch-action: none; cursor: crosshair; }
 svg text { fill: var(--fg); font-size: 11px; font-family: inherit; }
 svg text.m { fill: var(--muted); }
+svg text.halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 svg text.cnt { font-size: 10px; font-weight: 600; }
 .tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--bd);
   border-radius: 6px; padding: 4px 8px; font-size: 12px; line-height: 1.35; white-space: nowrap;

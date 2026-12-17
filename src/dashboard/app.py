@@ -1,7 +1,8 @@
 """Streamlit app: a single page.
 
 The sidebar sets the model and its operating point. The main area shows the model's equations,
-the experimental design (tabs: edit, optimal design, compare designs, shelf life) and, below it,
+the experimental design (tabs: design, with the editor, the prediction target and the optimal
+design below it; compare designs) and, below it,
 the parameter correlations of the current design, recomputed after every edit, and the local
 sensitivity analysis of the trajectories (which parameter matters, and where).
 """
@@ -9,15 +10,13 @@ sensitivity analysis of the trajectories (which parameter matters, and where).
 import streamlit as st
 
 from . import sidebar, state
-from .sections import compare, correlations, editor, model, optimal, sensitivity, shelf_life
+from .sections import compare, correlations, editor, model, optimal, sensitivity
 from .widgets import about, keep_state
 
 DESIGN_TABS = (
-    # section, tab label
-    (editor, "Edit"),
-    (optimal, "Optimal design"),
+    # section, tab label: the Design tab also renders the optimal design below the editor
+    (editor, "Design"),
     (compare, "Compare designs"),
-    (shelf_life, "Shelf life"),
 )
 
 DESIGN_ABOUT = """
@@ -45,7 +44,7 @@ def main():
         return
 
     st.subheader("Experimental design")
-    about("\n\n".join([DESIGN_ABOUT] + [s.ABOUT for s, _ in DESIGN_TABS]),
+    about("\n\n".join([DESIGN_ABOUT] + [s.ABOUT for s in (editor, optimal, compare)]),
           title="About the design tools")
     for tab, (section, _) in zip(st.tabs([label for _, label in DESIGN_TABS]), DESIGN_TABS):
         with tab:

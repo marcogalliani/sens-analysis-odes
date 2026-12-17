@@ -1,4 +1,7 @@
 // Interactive experimental-design editor: degradation curves with the sampling schedule on top.
+// Beyond the study window [0, t_h] the curves are extended to the prediction time, on the same
+// linear time axis, with the storage curve and the predicted value.
+//
 // Python owns the design: every user action is sent as one `edit` trigger (payloads documented in
 // src/dashboard/state.py, apply_design_edit) and is also applied locally at once, so the plot
 // responds before the rerun with the authoritative state arrives.
@@ -120,34 +123,50 @@ export default function (component) {
   });
 
   // ── chart ──────────────────────────────────────────────────────────────────────────────────
-  const M = { l: 58, r: 46, t: 10 }, PH = 290, ROW = 18;
+  const M = { l: 58, r: 46, t: 22 }, PH = 290, ROW = 18;
+  const fmt = v => +(+v).toPrecision(4);
   let G = null;                                           // geometry of the last draw
 
   function draw() {
     const on = onCurves(), W = Math.max(420, plot.clientWidth || 900), pw = W - M.l - M.r;
     const stripTop = M.t + PH + 52, H = stripTop + Math.max(1, on.length) * ROW + 6;
-    const ys = on.flatMap(c => c.y);
+    const th = d.t_h, tE = Math.max(d.t_end || th, th), ext = tE > th * (1 + 1e-9);
+    const sw = th / tE * pw;                              // width of the study window
+    const ys = on.flatMap(c => c.y).concat(d.storage ? d.storage.y : [], d.pred ? [d.pred.y] : []);
     let lo = Math.min(d.L0, ...ys), hi = Math.max(d.C0, ...ys);
     const pad = 0.04 * (hi - lo || 1); lo -= pad; hi += pad;
-    const X = t => M.l + t / d.t_h * pw, Y = y => M.t + (hi - y) / (hi - lo) * PH;
-    G = { on, W, pw, stripTop, H, X, Y };
+    const X = t => M.l + t / tE * pw;
+    const Y = y => M.t + (hi - y) / (hi - lo) * PH;
+    G = { on, W, pw, sw, stripTop, H, X, Y };
 
     const dim = c => S.focus !== "all" && c.T !== S.focus;
-    const path = c => "M" + d.t.map((t, i) => `${X(t).toFixed(1)},${Y(c.y[i]).toFixed(1)}`).join("L");
-    const yt = niceTicks(lo, hi, 5), xt = niceTicks(0, d.t_h, 8);
+    const seg = (y, keep) => { let p = "", k = 0;
+      d.t.forEach((t, i) => { if (keep(t)) p += (k++ ? "L" : "M") + `${X(t).toFixed(1)},${Y(y[i]).toFixed(1)}`; });
+      return p; };
+    const path = c => seg(c.y, t => t <= th) + (ext ? seg(c.y, t => t >= th) : "");
+    const yt = niceTicks(lo, hi, 5);
+    const xt = niceTicks(0, tE, 8);
+    const base = M.t + PH;
     let s = "";
+    if (ext) {
+      const x0 = M.l + sw;
+      s += `<rect x="${x0}" y="${M.t}" width="${M.l + pw - x0}" height="${PH}" style="fill:var(--faint)" opacity=".45"/>
+            <text class="m" x="${x0 + 6}" y="${M.t - 8}">beyond the study</text>`;
+    }
     yt.forEach(v => s += `<line x1="${M.l}" x2="${M.l + pw}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--faint)"/>
                           <text class="m" x="${M.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`);
-    xt.forEach(v => s += `<line x1="${X(v)}" x2="${X(v)}" y1="${M.t + PH}" y2="${M.t + PH + 4}" style="stroke:var(--muted)"/>
-                          <text class="m" x="${X(v)}" y="${M.t + PH + 17}" text-anchor="middle">${v}</text>`);
-    s += `<line x1="${M.l}" x2="${M.l + pw}" y1="${M.t + PH}" y2="${M.t + PH}" style="stroke:var(--muted)"/>
-          <text class="m" x="${M.l + pw}" y="${M.t + PH + 32}" text-anchor="end">time t${unit}</text>
+    xt.forEach(v => s += `<line x1="${X(v)}" x2="${X(v)}" y1="${base}" y2="${base + 4}" style="stroke:var(--muted)"/>
+                          <text class="m" x="${X(v)}" y="${base + 17}" text-anchor="middle">${v}</text>`);
+    s += `<line x1="${M.l}" x2="${M.l + pw}" y1="${base}" y2="${base}" style="stroke:var(--muted)"/>`;
+    s += `<text class="m" x="${M.l + pw}" y="${base + 32}" text-anchor="end">time t${unit}</text>
           <text class="m" transform="translate(14 ${M.t + PH / 2}) rotate(-90)" text-anchor="middle">measured y(t)</text>`;
     [[d.C0, "C₀"], [d.L0, "L₀"]].forEach(([v, name]) =>
       s += `<line x1="${M.l}" x2="${M.l + pw}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--muted)" stroke-dasharray="4 3"/>
             <text class="m" x="${M.l + pw + 6}" y="${Y(v) + 4}">${name}</text>`);
     on.forEach(c =>
       s += `<path d="${path(c)}" fill="none" stroke="${color(c.T)}" stroke-width="2" opacity="${dim(c) ? .22 : 1}"/>`);
+    if (d.storage)                                        // storage temperature not in the study
+      s += `<path d="${path(d.storage)}" fill="none" style="stroke:var(--fg)" stroke-width="2" stroke-dasharray="6 4"/>`;
     on.forEach(c => counts(c.sel).forEach((k, i) => {
       const x = X(tn[i]), y = Y(c.yn[i]), r = 4.5 + 1.3 * Math.min(k - 1, 6);
       s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${color(c.T)}" style="stroke:var(--bg)"
@@ -155,12 +174,21 @@ export default function (component) {
       if (k > 1) s += `<text class="cnt" x="${x + r + 2}" y="${y - r + 2}" opacity="${dim(c) ? .3 : 1}">×${k}</text>`;
     }));
 
+    // prediction target: a diamond on the storage curve, labelled with its value
+    G.pd = null;
+    if (d.pred) {
+      const px = X(d.pred.t), py = Y(d.pred.y), left = px - M.l > 230;
+      G.pd = [px, py];
+      s += `<path d="M${px},${py - 7}L${px + 7},${py}L${px},${py + 7}L${px - 7},${py}Z" style="fill:var(--fg);stroke:var(--bg)" stroke-width="1.5"/>
+            <text class="halo" x="${px + (left ? -11 : 11)}" y="${py - 10}" text-anchor="${left ? "end" : "start"}">ŷ = ${fmt(d.pred.y)} at t = ${fmt(d.pred.t)}, ${fmtT(d.pred.T)}${d.storage ? " (dashed)" : ""}</text>`;
+    }
+
     // sampling-schedule strip: one row per included temperature
     s += `<text x="${M.l}" y="${stripTop - 16}" font-weight="600">Sampling schedule</text>`;
     on.forEach((c, k) => {
       const y = stripTop + k * ROW;
       s += `<text class="m" x="${M.l - 8}" y="${y + 4}" text-anchor="end">${fmtT(c.T)}</text>
-            <line x1="${M.l}" x2="${M.l + pw}" y1="${y}" y2="${y}" style="stroke:var(--faint)"/>`;
+            <line x1="${M.l}" x2="${M.l + sw}" y1="${y}" y2="${y}" style="stroke:var(--faint)"/>`;
       tn.forEach(t => s += `<line x1="${X(t)}" x2="${X(t)}" y1="${y - 2}" y2="${y + 2}" style="stroke:var(--faint)"/>`);
       counts(c.sel).forEach((n, i) => {
         s += `<rect x="${X(tn[i]) - 2}" y="${y - 6}" width="4" height="12" rx="1.5" fill="${color(c.T)}" opacity="${dim(c) ? .3 : 1}"/>`;
@@ -176,15 +204,16 @@ export default function (component) {
     root.querySelector(".foot").textContent =
       `${total} runs on ${on.length} temperature${on.length === 1 ? "" : "s"} · ` +
       `curves: ${d.kinetics} · ` +
-      `sampling times snap to the ${N}-node state grid (Δt = ${(d.t_h / (N - 1)).toPrecision(3)}${d.unit ? " " + d.unit : ""}).`;
+      `sampling times snap to the ${N}-node state grid (Δt = ${(d.t_h / (N - 1)).toPrecision(3)}${d.unit ? " " + d.unit : ""})` +
+      (d.pred ? ` · ◆ prediction target (sidebar → Prediction)${d.storage ? ", on the dashed storage curve" : ""}` : "") + ".";
   }
 
   // ── hit-testing & pointer interaction ──────────────────────────────────────────────────────
   const xy = e => { const r = svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const nodeAt = mx => Math.min(N - 1, Math.max(0, Math.round((mx - M.l) / G.pw * (N - 1))));
+  const nodeAt = mx => Math.min(N - 1, Math.max(0, Math.round((mx - M.l) / G.sw * (N - 1))));
   const rowAt = my => { const k = Math.round((my - G.stripTop) / ROW); return k >= 0 && k < G.on.length ? k : -1; };
   function hit(mx, my) {
-    if (!G || mx < M.l - 6 || mx > M.l + G.pw + 6) return null;
+    if (!G || mx < M.l - 6 || mx > M.l + G.sw + 6) return null;
     if (my > G.stripTop - ROW / 2 - 2) {
       const k = rowAt(my);
       return k < 0 ? null : { T: G.on[k].T, i: nodeAt(mx) };
@@ -211,8 +240,16 @@ export default function (component) {
     const tw = tip.offsetWidth;
     tip.style.left = `${Math.min(mx + 14, G.W - tw - 4)}px`; tip.style.top = `${Math.max(0, my - 46)}px`;
   }
+  function showPred(mx, my) {
+    svg.querySelector(".hov").innerHTML = "";
+    tip.innerHTML = `<b>Prediction</b> <span class="k">·</span> ${fmtT(d.pred.T)} <span class="k">·</span> t = ${fmt(d.pred.t)} <span class="k">·</span> ŷ = ${fmt(d.pred.y)}<br>
+                     <span class="k">the quantity whose variance the c-optimal designs minimise</span>`;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(mx + 14, G.W - tip.offsetWidth - 4)}px`; tip.style.top = `${Math.max(0, my - 46)}px`;
+  }
+  const nearPred = (mx, my) => G && G.pd && Math.hypot(mx - G.pd[0], my - G.pd[1]) < 12;
   function band(x0, x1) {
-    const r = svg.querySelector(".band"), a = Math.max(M.l, Math.min(x0, x1)), b = Math.min(M.l + G.pw, Math.max(x0, x1));
+    const r = svg.querySelector(".band"), a = Math.max(M.l, Math.min(x0, x1)), b = Math.min(M.l + G.sw, Math.max(x0, x1));
     r.setAttribute("x", a); r.setAttribute("width", Math.max(0, b - a));
     r.setAttribute("y", M.t); r.setAttribute("height", G.H - M.t);
   }
@@ -228,7 +265,9 @@ export default function (component) {
       if (Math.abs(mx - S.drag.x0) > 5) S.drag.moved = true;
       if (S.drag.moved) { showHover(null); band(S.drag.x0, mx); return; }
     }
-    showHover(hit(mx, my), mx, my);
+    const h = hit(mx, my);
+    if (!h && nearPred(mx, my)) return showPred(mx, my);
+    showHover(h, mx, my);
   };
   svg.onpointerleave = () => { if (!S.drag) showHover(null); };
   svg.onpointerup = e => {
@@ -236,7 +275,7 @@ export default function (component) {
     if (!dr || !G) return;
     if (dr.moved) {
       const a = Math.min(dr.x0, mx), b = Math.max(dr.x0, mx);
-      const i0 = Math.max(0, Math.ceil((a - M.l) / G.pw * (N - 1))), i1 = Math.min(N - 1, Math.floor((b - M.l) / G.pw * (N - 1)));
+      const i0 = Math.max(0, Math.ceil((a - M.l) / G.sw * (N - 1))), i1 = Math.min(N - 1, Math.floor((b - M.l) / G.sw * (N - 1)));
       const Ts = dr.row != null ? [dr.row] : targets(), mode = e.altKey ? "remove" : "add";
       if (i0 <= i1 && Ts.length) {
         Ts.forEach(T => { const c = curve(T), inR = i => i >= i0 && i <= i1;

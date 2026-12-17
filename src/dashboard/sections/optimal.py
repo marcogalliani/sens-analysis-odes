@@ -1,4 +1,5 @@
-"""Optimal design tab: a locally optimal exact design at the current parameters."""
+"""Optimal design, below the editor in the Design tab: a locally optimal exact design at the
+current parameters."""
 
 from collections import Counter
 

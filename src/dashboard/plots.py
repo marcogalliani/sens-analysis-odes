@@ -1,4 +1,4 @@
-"""Figures (Altair): correlation heatmaps, degradation curves and design maps.
+"""Figures (Altair): correlation heatmaps, design maps, sensitivity panels, share bars.
 
 Temperature is an ordered quantity, so it is drawn with one ordinal blue ramp, cold → hot, the same
 ramp the design editor uses; light and dark surfaces get their own steps of it.
@@ -70,70 +70,6 @@ def correlation_heatmap(C, names, *, title, subtitle="", mode="light"):
             .configure_view(strokeWidth=0))
 
 
-# ── degradation curves ────────────────────────────────────────────────────────────────────────
-def curves_chart(t, Y, temps, *, runs, storage=None, t_h=None, pred=None,
-                 t_label="t", mode="light"):
-    """Measured y(t) per temperature with the design's runs on top.
-
-    temps: temperatures of the rows of Y (the included ones);
-    runs: {(T, t, y): number of runs} plotted on the curves; storage: (T, y on t) of the storage
-    temperature; pred: (t_pred, y_pred) for the prediction point; t_h: end of the study (rule)."""
-    ink = INK[mode]
-    colors = temperature_colors(list(temps), mode)
-    inc = pd.DataFrame([{"t": float(ti), "y": float(Y[k, j]), "T": float(T),
-                         "temperature": fmt_T(T)}
-                        for k, T in enumerate(temps) for j, ti in enumerate(t)])
-    dom = [fmt_T(T) for T in temps]
-    tscale = alt.Scale(domain=dom, range=[colors[T] for T in temps])
-    color = alt.Color("temperature:N", sort=dom, title="Temperature", scale=tscale)
-    x = alt.X("t:Q", title=t_label, scale=alt.Scale(domain=[0, float(t[-1])], nice=False))
-    y = alt.Y("y:Q", title="measured y(t)", scale=alt.Scale(zero=False))
-    layers = []
-    layers.append(alt.Chart(inc).mark_line(strokeWidth=2).encode(x=x, y=y, color=color))
-    if storage is not None:
-        Ts, ys = storage
-        sto = pd.DataFrame({"t": t, "y": ys, "label": f"storage {fmt_T(Ts)}"})
-        layers.append(alt.Chart(sto).mark_line(strokeDash=[2, 3], strokeWidth=2,
-                                               color=ink["text"])
-                      .encode(x=x, y=y, tooltip=["label:N"]))
-    if runs:
-        pts = pd.DataFrame([{"t": ti, "y": yv, "temperature": fmt_T(T), "runs": k}
-                            for (T, ti, yv), k in runs.items()])
-        if len(pts):
-            layers.append(alt.Chart(pts).mark_circle(opacity=1, stroke=ink["text"] if mode == "dark"
-                                                     else "white", strokeWidth=1.5)
-                          .encode(x=x, y=y, color=color,
-                                  size=alt.Size("runs:Q", title="runs",
-                                                scale=alt.Scale(range=[50, 300], domainMin=1,
-                                                                zero=False),
-                                                legend=alt.Legend(format="d", tickMinStep=1)),
-                                  tooltip=["temperature:N", alt.Tooltip("t:Q", format=".3g"),
-                                           alt.Tooltip("y:Q", format=".4g"), "runs:Q"]))
-    if t_h is not None and t_h < t[-1]:
-        layers.append(alt.Chart(pd.DataFrame({"t": [t_h], "label": ["end of study"]}))
-                      .mark_rule(color=ink["grid"], strokeWidth=2).encode(x="t:Q"))
-    if pred is not None:
-        layers.append(alt.Chart(pd.DataFrame({"t": [pred[0]], "y": [pred[1]],
-                                              "what": ["prediction"]}))
-                      .mark_point(shape="diamond", size=140, filled=True, color=ink["text"])
-                      .encode(x="t:Q", y="y:Q", tooltip=["what:N",
-                                                         alt.Tooltip("t:Q", format=".3g"),
-                                                         alt.Tooltip("y:Q", format=".4g")]))
-    # hover: vertical rule + values of every included curve at the nearest time
-    hover = alt.selection_point(fields=["t"], nearest=True, on="pointerover", empty=False,
-                                clear="pointerout")
-    wide = inc.pivot_table(index="t", columns="temperature", values="y").reset_index()
-    tips = [alt.Tooltip("t:Q", format=".3g")] + [alt.Tooltip(f"{c}:Q", format=".4g") for c in dom]
-    layers.append(alt.Chart(wide).mark_rule(color=ink["muted"])
-                  .encode(x="t:Q", opacity=alt.condition(hover, alt.value(0.6), alt.value(0)),
-                          tooltip=tips).add_params(hover))
-    layers.append(alt.Chart(inc).mark_point(filled=True, size=40)
-                  .encode(x=x, y=y, color=color,
-                          opacity=alt.condition(hover, alt.value(1), alt.value(0)))
-                  .transform_filter(hover))
-    return alt.layer(*layers).properties(height=420).resolve_scale(color="shared")
-
-
 # ── design maps ───────────────────────────────────────────────────────────────────────────────
 def design_map(rows, *, t_h, t_label="t", mode="light", columns=3):
     """Small multiples of designs: temperature vs sampling time, bubble area ∝ number of runs
@@ -162,11 +98,14 @@ def design_map(rows, *, t_h, t_label="t", mode="light", columns=3):
 
 
 # ── local sensitivity analysis ────────────────────────────────────────────────────────────────
-# one-hue sequential ramp for shares in [0, 1]: near zero recedes towards the surface
-SEQUENTIAL = {"light": ["#cce3fd", "#6aabf1", "#2370cd", "#0e3d7e"],
-              "dark": ["#0e3d7e", "#1b64be", "#519ced", "#cce3fd"]}
 BASELINE = {"light": "#c2c2c2", "dark": "#474747"}
-BAR = {"light": "#257de0", "dark": "#338ced"}
+# categorical hues in fixed order (one per parameter), each stepped for its surface; validated
+# for adjacent pairs (stacked bars) in both modes
+CATEGORICAL = {"light": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17",
+                         "#6a4ce2", "#ec4647"],
+               "dark": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23",
+                        "#9887ef", "#eb6263"]}
+SURFACE = {"light": "#ffffff", "dark": "#0e1117"}      # Streamlit's page background
 
 
 def _thin(n, n_max):
@@ -269,74 +208,47 @@ def sensitivity_panels(t, E, temps, names, *, storage=None, runs=None, y_title, 
                               labelColor=ink["text"], titleColor=ink["text"]))
 
 
-def dominance_heatmap(edges, Pi, labels, names, *, t_label="t", what="share", mode="light",
-                      columns=2, width=280):
-    """Which parameter dominates when: Pi (len(labels), nbins, P) shares in [0, 1] on the time bins
-    [edges[b], edges[b+1]], one panel per temperature (labels), parameters as rows. Undefined
-    shares (NaN: no parameter has any effect yet) are left blank. Cells are stroked in their own
-    colour, so adjacent bins do not show hairline seams."""
+def share_bars(edges, Pi, labels, names, colors, *, t_label="t", what="share", mode="light",
+               columns=2, width=320):
+    """Compositional bars of which parameter dominates when: Pi (len(labels), nbins, P) shares
+    adding up to 1 on the time bins [edges[b], edges[b+1]], one 100%-stacked bar per bin, one panel
+    per temperature (labels). colors: {parameter name: hex}, fixed per parameter (never by rank).
+    Undefined shares (NaN: no parameter has any effect yet) leave the bin empty. Bars are separated
+    by a gap and segments by a hairline of the surface colour."""
     ink = INK[mode]
-    rows = [{"temperature": lab, "parameter": names[j], "t0": float(edges[b]),
-             "t1": float(edges[b + 1]), "share": float(Pi[k, b, j])}
-            for k, lab in enumerate(labels) for b in range(Pi.shape[1]) for j in range(len(names))
-            if np.isfinite(Pi[k, b, j])]
-    df = pd.DataFrame(rows, columns=["temperature", "parameter", "t0", "t1", "share"])
+    pad = 0.1 * np.diff(edges)
+    rows = []
+    for k, lab in enumerate(labels):
+        for b in range(Pi.shape[1]):
+            if not np.isfinite(Pi[k, b]).all():
+                continue
+            top = np.cumsum(Pi[k, b])                    # stacked in the fixed parameter order
+            rows += [{"temperature": lab, "parameter": names[j],
+                      "t0": float(edges[b] + pad[b]), "t1": float(edges[b + 1] - pad[b]),
+                      "from": float(edges[b]), "to": float(edges[b + 1]),
+                      "y0": float(top[j] - Pi[k, b, j]), "y1": float(top[j]),
+                      "share": float(Pi[k, b, j])} for j in range(len(names))]
+    df = pd.DataFrame(rows, columns=["temperature", "parameter", "t0", "t1", "from", "to", "y0",
+                                     "y1", "share"])
     x = alt.X("t0:Q", title=t_label,
-              scale=alt.Scale(domain=[float(edges[0]), float(edges[-1])], nice=False))
-    scale = alt.Scale(domain=[0, 1], range=SEQUENTIAL[mode])
-    cells = alt.Chart().mark_rect(strokeWidth=0.6).encode(
-        x=x, x2="t1:Q",
-        y=alt.Y("parameter:N", sort=list(names), title=None,
-                axis=alt.Axis(ticks=False, domain=False, labelColor=ink["text"],
-                              labelFontSize=12)),
-        color=alt.Color("share:Q", title=what, scale=scale,
-                        legend=alt.Legend(format=".0%", gradientLength=160)),
-        stroke=alt.Stroke("share:Q", scale=scale, legend=None),
+              scale=alt.Scale(domain=[float(edges[0]), float(edges[-1])], nice=False),
+              axis=alt.Axis(labelColor=ink["muted"], titleColor=ink["muted"], grid=False))
+    y = alt.Y("y0:Q", title=what, scale=alt.Scale(domain=[0, 1], nice=False),
+              axis=alt.Axis(format=".0%", tickCount=4, grid=True, gridColor=ink["grid"],
+                            labelColor=ink["muted"], titleColor=ink["muted"]))
+    bars = alt.Chart().mark_rect(stroke=SURFACE[mode], strokeWidth=0.75).encode(
+        x=x, x2="t1:Q", y=y, y2="y1:Q",
+        color=alt.Color("parameter:N", sort=list(names), title="Parameter",
+                        scale=alt.Scale(domain=list(names), range=[colors[n] for n in names])),
         tooltip=["temperature:N", "parameter:N",
-                 alt.Tooltip("t0:Q", title="from t", format=".3g"),
-                 alt.Tooltip("t1:Q", title="to t", format=".3g"),
+                 alt.Tooltip("from:Q", title="from t", format=".3g"),
+                 alt.Tooltip("to:Q", title="to t", format=".3g"),
                  alt.Tooltip("share:Q", title=what, format=".1%")])
-    return (alt.layer(cells, data=df).properties(width=width, height=max(90, 24 * len(names)))
+    return (alt.layer(bars, data=df).properties(width=width, height=150)
             .facet(facet=alt.Facet("temperature:N", sort=list(labels), title=None,
                                    header=alt.Header(labelColor=ink["text"], labelFontSize=12,
                                                      labelFontWeight="bold", labelAnchor="start")),
-                   columns=columns, spacing=12)
+                   columns=columns, spacing=14)
             .configure_view(strokeWidth=0)
-            .configure_legend(orient="top", titleOrient="left", labelColor=ink["muted"],
-                              titleColor=ink["text"]))
-
-
-def ranked_bars(names, values, *, title, subtitle="", fmt=".1%", signed=False,
-                sign_labels=("negative", "positive"), mode="light"):
-    """Ranked horizontal bars, largest first, the value at the tip. One hue; signed: bars of |v|,
-    ranked by magnitude, labelled with the signed value and coloured by sign (the two poles of the
-    diverging pair, named by sign_labels)."""
-    ink = INK[mode]
-    v = np.array([float(x) for x in values])
-    df = pd.DataFrame({"parameter": list(names), "value": v, "size": np.abs(v) if signed else v,
-                       "sign": np.where(v < 0, sign_labels[0], sign_labels[1])})
-    df = df[np.isfinite(df["size"])].sort_values("size", ascending=False)
-    order = list(df["parameter"])
-    top = float(df["size"].max()) if len(df) else 0.0
-    y = alt.Y("parameter:N", sort=order, title=None,
-              axis=alt.Axis(ticks=False, domain=False, labelColor=ink["text"], labelFontSize=12))
-    x = alt.X("size:Q", title=None,
-              axis=alt.Axis(format=".3~g" if signed else fmt, grid=True, gridColor=ink["grid"],
-                            labelColor=ink["muted"], tickCount=4),
-              scale=alt.Scale(domain=[0, max(top * 1.25, 1e-300)], nice=False))
-    base = alt.Chart(df).encode(y=y, x=x)
-    color = (alt.Color("sign:N", title=None,
-                       scale=alt.Scale(domain=list(sign_labels),
-                                       range=[DIVERGING[mode][0], DIVERGING[mode][2]]),
-                       legend=alt.Legend(orient="bottom", labelColor=ink["muted"]))
-             if signed else alt.value(BAR[mode]))
-    bars = base.mark_bar(size=18, cornerRadiusEnd=4).encode(
-        color=color, tooltip=["parameter:N", alt.Tooltip("value:Q", format=fmt)])
-    labels = base.mark_text(align="left", dx=5, color=ink["text"], fontSize=11).encode(
-        text=alt.Text("value:Q", format=fmt))
-    return (alt.layer(bars, labels)
-            .properties(height=alt.Step(28),
-                        title=alt.TitleParams(title, subtitle=subtitle, anchor="start",
-                                              color=ink["text"], subtitleColor=ink["muted"],
-                                              fontSize=13, subtitleFontSize=11))
-            .configure_view(strokeWidth=0))
+            .configure_legend(orient="top", direction="horizontal", titleOrient="left",
+                              labelColor=ink["text"], titleColor=ink["text"]))
