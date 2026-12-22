@@ -17,10 +17,11 @@ Features:
 - **Correlation explorer**: it visualize the local correlation matrix for parameter estimators (Maximum Likelihood Estimator (NLS), 
   and the penalized estimators) for a specific design.
 - **Local sensitivity analysis**: which parameter moves the degradation curves, and where along them, with no prior
-  needed (unlike the global analysis of `docs/sens-analysis/sb_gsa.R`). Sensitivity functions ∂y/∂ln θ along each
-  temperature, or the effects of the uncertainty of the NLS estimates on the current design with their
-  correlations (with the SD of the prediction). Below the curves, the share of each
-  parameter over time (at each time or cumulatively) as compositional bars, one panel per temperature.
+  needed (unlike the global analysis of `docs/sens-analysis/sb_gsa.R`). One figure: the current design on top (as in
+  the design editor) and, on the same time axis below it, one measure of one parameter per temperature. A vertical
+  slider picks the parameter, a horizontal one the measure: the sensitivity function ∂y/∂ln θ, the effect of 1 SD
+  of the NLS estimate on the current design (with its correlations, bounded by the SD of the prediction), and the
+  percentage influence s²/Σs² at each time or cumulated over [0, t].
 
 The tools share a single page, below the equations of the selected model: the degradation curves are drawn in the design editor, with the sampling runs on
 top and the prediction target beyond the study, and the correlation matrices below it are recomputed after every change of the design. The sensitivity analysis closes the page. The Design tab holds
@@ -60,7 +61,7 @@ Structure:
     c-optimal design by simulation (`simulation.py`)
   - `dashboard/`: Streamlit app on a single page (`app.py`): the sidebar, one file per tool in `sections/`
     (`model.py`, `editor.py`, `optimal.py`, `compare.py`, `correlations.py`, `sensitivity.py`), plots, cached computations,
-    design state and the interactive design editor (`components/`)
+    design state and the interactive components (`components/`: design editor, sensitivity view)
 - `tests`: numerical checks (`python tests/test_core.py`), including the reproduction of the optimal designs
   of `docs/examples/opt_designs.R`
 - `docs`: notes on the estimators and the rate re-parameterisation; `docs/examples` contains the R scripts

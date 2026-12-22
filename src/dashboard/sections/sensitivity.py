@@ -5,12 +5,13 @@ preset's fixed T* (so they are cached independently of the design) and re-expres
 parameterisation the estimators report (sidebar → Model), with the reference points of the same
 cached evaluation as the correlations. The runs of the current design are overlaid; their
 sensitivities are the rows of the NLS information (same state nodes, same integration grid), which
-also give the covariance of the 1 SD perturbation. Two figures: the sensitivity curves, and the
-shares of the squared sensitivities over time as compositional (100%-stacked) bars per
-temperature.
-"""
+also give the covariance of the 1 SD perturbation.
 
-from collections import Counter
+One figure (components/sensitivity_view): the current design on top, as in the design editor, and
+below it one measure of one parameter on the same time axis. A vertical slider picks the parameter,
+a horizontal one the measure: sensitivity function, 1 SD effect, percentage influence at each time,
+percentage influence over [0, t].
+"""
 
 import numpy as np
 import streamlit as st
@@ -18,44 +19,49 @@ import streamlit as st
 from ... import sensitivity as lsa
 from ...reparam import ln_A
 from .. import cache, state
-from ..plots import CATEGORICAL, fmt_T, sensitivity_panels, share_bars
+from ..components.sensitivity_view import num, sensitivity_view
+from ..plots import fmt_T
 from ..widgets import seed
-from .common import current_design, theme
+from .common import current_design
 from .correlations import current_log_lam, evaluate, reference_text
 
 ABOUT = r"""
 **Which parameter moves the trajectory, and where.** Everything here is a derivative at the
 parameters of the sidebar, so no prior on $\theta$ is needed (unlike the variance-based global
 analysis of `docs/sens-analysis/sb_gsa.R`). The parameters are those the estimators report
-(sidebar → Model). For the output $v$ (the measured $y$, or the conversion $\alpha$) at temperature
-$T$, the **sensitivity functions** $s_j(t;T) = \partial v(t;T)/\partial\ln\theta_j$ are central
-differences of the ODE solution. Dots in the panels are the runs of the design.
+(sidebar → Model).
 
-**Sensitivity functions.** $s_j$ is the first-order change of $v$ per unit change of
-$\ln\theta_j$, i.e. per relative change of $\theta_j$ alone ($0.01\,s_j$ for +1%). For
-$k_1 = \ln A$ the curve is $\partial v/\partial k_1 = \partial v/\partial\ln A$, the same relative
-sensitivity, now to $A$.
-- **Share** $\pi_j(t;T) = s_j^2/\sum_k s_k^2$: which parameter dominates at each time. A ratio,
-  it does not depend on the size of the (equal, relative) perturbation. The shares add up to 1, so
-  they are drawn as compositional (100%-stacked) bars, one bar per time interval and one panel per
-  temperature.
-- **Cumulative** integrates each square over $[0, t]$ first:
-  $\Pi_j(t;T) = \int_0^t s_j^2\,d\tau \big/ \int_0^t \sum_k s_k^2\,d\tau$. This is the share over
-  the trajectory so far, the derivative-based counterpart of the generalised (time-integrated)
-  Sobol' index. It settles where the pointwise share jumps because every effect is small.
+**The figure.** The top panel is the current design, as in the design editor: the measured
+$y(t)$ of every included temperature with the runs on the curves (size: replicates). The bottom
+panel shows one measure of one parameter on the same time axis, one line per temperature, and
+its value at the runs. The **vertical slider** picks the parameter, the **horizontal slider** the
+measure, from the raw sensitivity function to the percentage influence. Hover either panel to read
+every temperature at a time. *Same y-scale for every parameter* keeps the bottom axis fixed while
+the parameter changes, so magnitudes compare; the influences are always on $[0, 100\%]$.
 
-**1 SD of the NLS estimates.** On the current design the log-estimates have covariance
-$\Sigma = \sigma^2 M^{-1}$, with $\sigma$ from the sidebar. They are strongly correlated, so they
-cannot be perturbed one at a time. The linearised prediction
-$\hat v = v + s^\top(\ln\hat\theta - \ln\theta)$ has variance $V = s^\top \Sigma s$: the panel
-*all parameters* shows its SD $\sqrt V$.
-- The **effect** $e_j = (\Sigma s)_j/\sigma_j$ is the expected change of $v$ when $\hat\theta_j$ is
-  one SD off and the other estimates follow it through their correlations. It never exceeds
-  $\sqrt V$. It does not change when another parameter is re-expressed (e.g. the reference of
-  the rate). Parameters held fixed have no uncertainty and are left out.
-- Its squares do not add up to $V$: correlated parameters explain the same variance. So the share
-  bars always show the shares of the sensitivity functions, the composition that does add up to
-  1; choosing 1 SD changes the curves only.
+For the output $v$ (the measured $y$, or the conversion $\alpha$) at temperature $T$:
+- **Sensitivity function** $s_j(t;T) = \partial v(t;T)/\partial\ln\theta_j$, central differences
+  of the ODE solution: the first-order change of $v$ per relative change of $\theta_j$ alone
+  ($0.01\,s_j$ for +1%). For $k_1 = \ln A$ the curve is $\partial v/\partial k_1 =
+  \partial v/\partial\ln A$, the same relative sensitivity, now to $A$.
+- **1 SD effect.** On the current design the log-estimates have covariance
+  $\Sigma = \sigma^2 M^{-1}$, with $\sigma$ from the sidebar. They are strongly correlated, so they
+  cannot be perturbed one at a time. The effect $e_j = (\Sigma s)_j/\sigma_j$ is the expected
+  change of $v$ when $\hat\theta_j$ is one SD off and the other estimates follow it through their
+  correlations. It never exceeds the SD $\sqrt V$, $V = s^\top \Sigma s$, of the linearised
+  prediction (dotted), and does not change when another parameter is re-expressed (e.g. the
+  reference of the rate). Parameters held fixed have no uncertainty, hence no effect; through
+  their correlations $C_0$ and $L_0$ do have one on $\alpha$.
+- **% influence at t**: $\pi_j(t;T) = s_j^2/\sum_k s_k^2$, which parameter dominates at each time.
+  A ratio, it does not depend on the size of the (equal, relative) perturbation, and the
+  influences of all parameters add up to 100%. It is undefined (a gap) where no parameter has any
+  effect.
+- **% influence over [0, t]** integrates each square first:
+  $\Pi_j(t;T) = \int_0^t s_j^2\,d\tau \big/ \int_0^t \sum_k s_k^2\,d\tau$, the influence on the
+  trajectory so far, the derivative-based counterpart of the generalised (time-integrated)
+  Sobol' index. It settles where the influence at $t$ jumps because every effect is small.
+  The influences use the sensitivity functions, not the 1 SD effects, whose squares do not add up
+  to $V$: correlated parameters explain the same variance.
 
 **Caveats.** The effects are first-order. A large perturbation, such as 1 SD of a poorly
 identified parameter, can leave the linear range, and the actual change then differs.
@@ -71,10 +77,8 @@ two act against each other.
 """
 
 OUTPUTS = {"y": "measured y", "x": "conversion α"}
-PERTURBATIONS = {"rel": "sensitivity functions ∂v/∂ln θ", "sd": "1 SD of the NLS estimates"}
-SHARE_MODES = {"point": "at each time", "cum": "cumulative over [0, t]"}
-N_BARS = 40                  # time intervals of the share bars
 N_PLOT = 801                 # output points of the trajectories
+N_SEND = 401                 # of which at most this many are drawn
 HORIZON_MAX = 10             # 'Plot up to t' ≤ HORIZON_MAX · max(t_h, t_pred)
 RESOLUTION_TOL = 0.01        # relative change of the run sensitivities when the RK4 step is halved
 
@@ -95,8 +99,7 @@ def _controls(ctx, P):
     unit = f" [{ctx.unit}]" if ctx.unit else ""
     t_h = float(ctx.grid.t_h)
     H_max = HORIZON_MAX * max(t_h, float(ctx.t_pred))
-    for k, v in (("output", "y"), ("perturb", "rel"), ("horizon", t_h), ("storage", True),
-                 ("shared", True), ("shares", "point")):
+    for k, v in (("output", "y"), ("horizon", t_h), ("storage", True)):
         seed(P + k, v)
     # the horizon follows the study duration until the user picks another one
     if ss.get(P + "horizon_th") != t_h:
@@ -104,34 +107,20 @@ def _controls(ctx, P):
             ss[P + "horizon"] = t_h
         ss[P + "horizon_th"] = t_h
     ss[P + "horizon"] = min(float(ss[P + "horizon"]), H_max)
-    c1, c2, c3, c4, c5 = st.columns([0.9, 1.4, 0.9, 1.5, 1.3])
+    c1, c2, c3 = st.columns([1, 1, 1.4], vertical_alignment="bottom")
     output = c1.radio("Output", list(OUTPUTS), format_func=OUTPUTS.get, key=P + "output",
+                      horizontal=True,
                       help="y = C0 − (C0 − L0)·α is what is measured. α is the state of the ODE: "
-                           "C0 and L0 have no effect on it.")
-    how = c2.radio("Curves", list(PERTURBATIONS), format_func=PERTURBATIONS.get,
-                   key=P + "perturb",
-                   help="Sensitivity functions: the change of the output per relative change of "
-                        "each parameter alone. "
-                        "1 SD: the uncertainty of the NLS estimates on the current design (σ from "
-                        "the sidebar), with their correlations. Applies to the curves; the "
-                        "share bars always use the sensitivity functions, whose shares add up "
-                        "to 1.")
-    H = c3.number_input(f"Plot up to t{unit}", min_value=1e-6, max_value=H_max, format="%g",
+                           "C0 and L0 have no effect on it. The design panel always shows y.")
+    H = c2.number_input(f"Plot up to t{unit}", min_value=1e-6, max_value=H_max, format="%g",
                         key=P + "horizon",
-                        help="Charts and window measures cover [0, t]; it follows the study "
-                             f"duration until changed. At most {HORIZON_MAX}× the longer of the "
-                             "study duration and the prediction time.")
-    show_sto = c4.toggle(f"Storage curve ({fmt_T(ctx.T_pred)})", key=P + "storage",
-                         help="Add the storage temperature of the sidebar (dotted), unless it is "
+                        help="Both panels cover [0, t]; it follows the study duration until "
+                             f"changed. At most {HORIZON_MAX}× the longer of the study duration "
+                             "and the prediction time.")
+    show_sto = c3.toggle(f"Storage curve ({fmt_T(ctx.T_pred)})", key=P + "storage",
+                         help="Add the storage temperature of the sidebar (dashed), unless it is "
                               "already one of the study's.")
-    shared = c4.toggle("Same y-scale for every parameter", key=P + "shared",
-                       help="On: the panels compare the parameters. Off: each panel shows the "
-                            "shape of its own effect.")
-    share_mode = c5.radio("Shares", list(SHARE_MODES), format_func=SHARE_MODES.get,
-                          key=P + "shares",
-                          help="At each time: e_j² over the total at that time. Cumulative: both "
-                               "integrated over [0, t] first.")
-    return output, how, float(H), show_sto, shared, share_mode
+    return output, float(H), show_sto
 
 
 def _substeps(ctx, H):
@@ -170,13 +159,75 @@ def _covariance(ctx, runs, S_runs, free):
     return Sigma, None
 
 
+def _measures(*, t, keys, params, names, v, E_rel, rel, E_sd, V, sd_keys, sd_why, E_runs_rel,
+              E_runs_sd, run_temp, run_t, lnA_key):
+    """The measures of the horizontal slider, left to right: [{id, label, axis, desc, why,
+    titles, shorts, curves, runs, missing, percent, bound}], curves {key: (rows, nt)} on the
+    plotting times t, runs {key: value per dot}. E_runs_*: (dots, ·) rows of the drawn runs,
+    run_temp / run_t: their temperature rows and times."""
+    n_dots = len(run_t)
+
+    def per_key(E, ks, runs_E):
+        curves = {k: E[..., ks.index(k)] for k in ks}
+        runs = {k: runs_E[:, ks.index(k)] if n_dots else np.zeros(0) for k in ks}
+        return curves, runs
+
+    no_alpha = {k: f"{names[k]} has no effect on α (only on y = C0 − (C0 − L0)·α)."
+                for k in params if k not in rel}
+    d_sens = (lambda k: f"∂{v}/∂k1" if k == lnA_key else f"∂{v}/∂ln {names[k]}")
+    Pi = 100 * lsa.shares(E_rel)
+    Pi_cum = 100 * lsa.cumulative_shares(t, E_rel)
+    Pi_runs = 100 * lsa.shares(E_runs_rel) if n_dots else None
+    # cumulative shares at the runs: the curve of the run's temperature at the run's time
+    cum_runs = (np.array([[np.interp(tr, t, Pi_cum[r, :, j]) for j in range(len(rel))]
+                          for r, tr in zip(run_temp, run_t)]) if n_dots else None)
+
+    out = []
+    c, r = per_key(E_rel, rel, E_runs_rel)
+    out.append(dict(
+        id="sens", label="Sensitivity function", axis=f"∂{v}/∂ln θ", percent=False,
+        titles={k: f"Sensitivity function {d_sens(k)}" for k in rel},
+        shorts={k: d_sens(k) for k in rel}, curves=c, runs=r, missing=no_alpha, why=None,
+        desc=f"Change of {v} per relative change of the parameter alone (×0.01 for +1%), the "
+             "others held at the sidebar's values."))
+    if E_sd is not None:
+        c, r = per_key(E_sd, sd_keys, E_runs_sd)
+        missing = {k: f"{names[k]} is held fixed: no uncertainty, no 1 SD effect."
+                   for k in params if k not in sd_keys}
+    else:
+        c, r, missing = {}, {}, {}
+    out.append(dict(
+        id="sd", label="1 SD effect", axis=f"Δ{v} for 1 SD", percent=False, why=sd_why,
+        titles={k: f"Effect of 1 SD of the NLS estimate of {names[k]} on {v}" for k in sd_keys},
+        shorts={k: f"Δ{v}" for k in sd_keys}, curves=c, runs=r, missing=missing,
+        bound=None if V is None else np.sqrt(V),
+        desc=f"First-order change of {v} when the NLS estimate is one SD off on the current design "
+             "and the other estimates follow it through their correlations (σ from the sidebar)."))
+    c, r = per_key(Pi, rel, Pi_runs)
+    out.append(dict(
+        id="share", label="% influence at t", axis="influence [%]", percent=True, why=None,
+        titles={k: f"Influence of {names[k]} at each time: s²/Σ s² [%]" for k in rel},
+        shorts={k: "influence" for k in rel}, curves=c, runs=r, missing=no_alpha,
+        desc="Share of the parameter in the squared sensitivity functions at each time: the "
+             "influences of all parameters add up to 100%. Gaps: no parameter has any effect."))
+    c, r = per_key(Pi_cum, rel, cum_runs)
+    out.append(dict(
+        id="cum", label="% influence over [0, t]", axis="influence over [0, t] [%]", percent=True,
+        why=None, titles={k: f"Cumulative influence of {names[k]} over [0, t] [%]" for k in rel},
+        shorts={k: "influence [0, t]" for k in rel}, curves=c, runs=r, missing=no_alpha,
+        desc="Share of the parameter in the squared sensitivity functions integrated over [0, t]: "
+             "the influence on the trajectory so far, which settles where the influence at t "
+             "jumps because every effect is small."))
+    return out
+
+
 def render(ctx):
     P = f"p:{ctx.preset.key}:sa_"
     temps = sorted(state.store()["on"])
     if not temps:
         st.info("No temperatures in the study: add one in the Design tab.")
         return
-    output, how, H, show_sto, shared, share_mode = _controls(ctx, P)
+    output, H, show_sto = _controls(ctx, P)
 
     ev = evaluate(ctx, current_log_lam(ctx))
     mode, ref, T_to = lsa.reporting(ctx.rate_mode, ev.res, ev.Tbar)
@@ -193,36 +244,30 @@ def render(ctx):
     runs, _ = current_design(ctx)
     S_runs_y = _run_sens(ctx, runs, keys, "y")
     fi = [keys.index(k) for k in free]
-    Sigma = None
-    if how == "sd":
-        Sigma, why = _covariance(ctx, runs, reexpress(S_runs_y)[:, fi], free)
-        if Sigma is None:
-            st.warning(f"1 SD needs the NLS covariance of the current design. {why} "
-                       "Showing the sensitivity functions instead.")
-            how = "rel"
+    Sigma, sd_why = _covariance(ctx, runs, reexpress(S_runs_y)[:, fi], free)
+    if sd_why:
+        sd_why = "Needs the NLS covariance of the current design. " + sd_why
+
+    # sensitivity functions (k1 = ln A plotted as ∂v/∂k1) of the parameters acting on the output;
+    # 1 SD effects of the free ones (L0, C0 act on α through their correlations)
     w_sens = _scales(ctx, keys, mode)
-    if how == "rel":
-        show = [k for k in keys if not (output == "x" and k in ("L0", "C0"))]
-        cols = [keys.index(k) for k in show]
-
-        def measure(S):
-            return reexpress(S)[..., cols] * w_sens[cols], None
-    else:
-        show = free
-
-        def measure(S):
-            return lsa.correlated_effects(reexpress(S)[..., fi], Sigma)
-    names_of = lambda k: ctx.name(k, ref, mode)                    # noqa: E731
-    names = [names_of(k) for k in show]
+    rel = [k for k in keys if not (output == "x" and k in ("L0", "C0"))]
+    rc = [keys.index(k) for k in rel]
+    sd_keys = free if Sigma is not None else []
+    params = [k for k in keys if k in rel or k in sd_keys]
+    names = {k: ctx.name(k, ref, mode) for k in keys}
 
     extra = [ctx.T_pred] if show_sto and ctx.T_pred not in temps else []
-    t, _, S = cache.trajectory_sens(*ctx.model_args, tuple(temps + extra), H, tuple(keys), output,
-                                    N_PLOT, _substeps(ctx, H))
-    E, V = measure(S)
-    labels = [fmt_T(T) for T in temps] + [f"storage {fmt_T(T)}" for T in extra]
+    T_all = tuple(temps + extra)
+    sub = _substeps(ctx, H)
+    t, _, S = cache.trajectory_sens(*ctx.model_args, T_all, H, tuple(keys), output, N_PLOT, sub)
+    Y = cache.trajectory_sens(*ctx.model_args, T_all, H, tuple(keys), "y", N_PLOT, sub)[1]
+    S_rep = reexpress(S)
+    E_rel = S_rep[..., rc] * w_sens[rc]
+    E_sd, V = lsa.correlated_effects(S_rep[..., fi], Sigma) if Sigma is not None else (None, None)
 
     S_runs = S_runs_y if output == "y" else _run_sens(ctx, runs, keys, output)
-    E_runs, V_runs = measure(S_runs) if runs else (np.zeros((0, len(show))), None)
+    S_runs_rep = reexpress(S_runs) if runs else None
 
     # warnings: under-resolved kinetics, a rate reference far from the data, no effect at all
     if runs:
@@ -242,83 +287,59 @@ def render(ctx):
                        "zeroes ρ(k_ref, Ea) on the current design and moves with it. So far from "
                        "the data, a change of Ea at fixed k(T_ref) is a large change of the rate "
                        "at every included temperature, and the ranking of the rate parameters "
-                       "in the sensitivity functions and the share bars reflects the reference "
-                       "rather than the kinetics. The 1 SD curves do not depend on it.")
-    V_study = None if V is None else V[:len(temps)]
-    if not np.isfinite(lsa.shares(E[:len(temps)], V_study)).any():
+                       "in the sensitivity functions and the influences reflects the reference "
+                       "rather than the kinetics. The 1 SD effects do not depend on it.")
+    if not np.isfinite(lsa.shares(E_rel[:len(temps)])).any():
         st.info(f"No parameter has any effect on the output over [0, {H:g}]: the reaction has "
                 "not started or is already complete at every included temperature.")
 
-    v_name = "y" if output == "y" else "α"
+    # the distinct runs within [0, H]: one dot each, sized by its replicates
+    y_nodes = cache.editor_curves(*ctx.model_args, tuple(temps), *ctx.grid_args)[2]
+    dots, run_rows, run_t = [], [], []
+    for (T, i) in sorted(set(runs)):
+        t_r = float(ctx.grid.node_times([i])[0])
+        if t_r <= H * (1 + 1e-9):
+            dots.append({"T": T, "t": t_r, "n": runs.count((T, i)),
+                         "y": float(y_nodes[temps.index(T), i])})
+            run_rows.append(runs.index((T, i)))
+            run_t.append(t_r)
+    run_rows = np.array(run_rows, int)
+    # the cumulative influence of a run is read on its temperature's curve
+    run_temp = np.array([temps.index(d["T"]) for d in dots], int)
+
+    S_dots = S_runs_rep[run_rows] if len(run_rows) else np.zeros((0, len(keys)))
+    E_runs_rel = S_dots[:, rc] * w_sens[rc]
+    E_runs_sd = lsa.correlated_effects(S_dots[:, fi], Sigma)[0] if Sigma is not None else None
+    measures = _measures(t=t, keys=keys, params=params, names=names,
+                         v="y" if output == "y" else "α", E_rel=E_rel, rel=rel, E_sd=E_sd, V=V,
+                         sd_keys=sd_keys, sd_why=sd_why, E_runs_rel=E_runs_rel,
+                         E_runs_sd=E_runs_sd, run_temp=run_temp, run_t=run_t,
+                         lnA_key="kref" if mode == "lnA" else None)
+
+    # thin for transport (the run values come from the full grid)
+    keep = np.unique(np.r_[np.linspace(0, len(t) - 1, min(len(t), N_SEND)).round().astype(int)])
+    for m in measures:
+        m["curves"] = {k: num(c[:, keep]) for k, c in m["curves"].items()}
+        m["runs"] = {k: num(r) for k, r in m["runs"].items()}
+        m["bound"] = None if m.get("bound") is None else num(m["bound"][:, keep])
+    y_pred = cache.prediction(*ctx.model_args, ctx.t_pred, ctx.T_pred, tuple(keys))[0]
+    sensitivity_view({
+        "t": num(t[keep], 7), "H": float(H), "t_h": float(ctx.grid.t_h), "unit": ctx.unit,
+        "temps": [float(T) for T in temps], "storage": float(extra[0]) if extra else None,
+        "y": num(Y[:, keep]), "C0": float(ctx.knobs[3]), "L0": float(ctx.knobs[2]),
+        "runs": dots,
+        "pred": ({"t": float(ctx.t_pred), "T": float(ctx.T_pred), "y": float(y_pred)}
+                 if ctx.t_pred <= H * (1 + 1e-9) else None),
+        "params": [{"key": k, "name": names[k]} for k in params],
+        "measures": measures,
+    }, key=f"sensitivity_view_{ctx.preset.key}")
+
     rate = reference_text(ctx, ev)
     if ev.res is None and ctx.rate_mode not in ("lnA", "plain"):
         rate += f" Sensitivities use k_ref at the design's mean temperature T̄ = {ev.Tbar:.1f} °C."
-    if how == "rel" and mode == "lnA" and "kref" in show:
-        rate += " For k1 = ln A the curve is ∂v/∂k1 = ∂v/∂ln A."
-    st.caption(("Sensitivity functions" if how == "rel" else "Effects of 1 SD of each estimate")
-               + f", in the parameterisation of the estimators. {rate} {len(runs)} runs on "
-               f"{len(set(T for T, _ in runs))} temperatures.")
-
-    # panels: one per parameter (and, for 1 SD, first the SD of the prediction)
-    panel_E, panel_names, panel_runs = E, names, E_runs
-    if how == "sd":
-        panel_names = [f"all parameters (SD of {v_name}̂)"] + names
-        panel_E = np.concatenate([np.sqrt(V)[..., None], E], axis=-1)
-        if runs:
-            panel_runs = np.concatenate([np.sqrt(V_runs)[:, None], E_runs], axis=1)
-    dots = []
-    for (T, i), n in sorted(Counter(runs).items()):
-        t_r = ctx.grid.node_times([i])[0]
-        if t_r <= H * (1 + 1e-9):
-            dots.append((T, t_r, n, panel_runs[runs.index((T, i))]))
-    st.markdown(f"**Sensitivity functions** ∂{v_name}/∂ln θ_j: change of {v_name} per relative "
-                "change of each parameter alone" if how == "rel" else
-                f"**Effect of each parameter along the trajectories**: first-order Δ{v_name} for "
-                "its estimate 1 SD off, the others following")
-    st.altair_chart(sensitivity_panels(t, panel_E, temps, panel_names,
-                                       storage=extra[0] if extra else None, runs=dots,
-                                       y_title=f"∂{v_name}/∂ln θ" if how == "rel"
-                                       else f"Δ{v_name} for 1 SD", t_label=ctx.t_label("t"),
-                                       t_h=ctx.grid.t_h, shared=shared, mode=theme()))
-    parts = ["One panel per parameter, one line per included temperature (colours run from the "
-             "cold to the hot end of the ramp)"]
-    if how == "sd":
-        parts.append("the first panel is the SD √V of the prediction, which bounds every effect")
-    if extra:
-        parts.append(f"dotted: the storage temperature {fmt_T(extra[0])}")
-    if dots:
-        parts.append("dots: the runs of the design"
-                     + (" (size: replicates)" if max(d[2] for d in dots) > 1 else ""))
-    if H > ctx.grid.t_h:
-        parts.append("grey rule: end of the study")
-    st.caption("; ".join(parts) + ". Hover for every temperature's value at a time.")
-
-    # compositional bars: shares of the squared sensitivity functions (they add up to 1),
-    # whatever the curves show
-    rel = [k for k in keys if not (output == "x" and k in ("L0", "C0"))]
-    rc = [keys.index(k) for k in rel]
-    S_sh = reexpress(S)[..., rc] * w_sens[rc]
-    rel_names = [names_of(k) for k in rel]
-    palette = CATEGORICAL[theme()]
-    colors = {names_of(k): palette[keys.index(k) % len(palette)] for k in rel}
-    idx = np.unique(np.linspace(0, len(t) - 1, N_BARS + 1).round().astype(int))
-    if share_mode == "point":
-        Pi = lsa.shares(S_sh[:, (idx[:-1] + idx[1:]) // 2])
-        share_what = "share"
-    else:
-        Pi = lsa.cumulative_shares(t, S_sh)[:, idx[1:]]
-        share_what = "share over [0, t]"
-    st.markdown("**Which parameter dominates, and when**: " + {
-        "point": "share s_j²/Σ s_k² of the squared sensitivity functions, at each time",
-        "cum": "share of the squared sensitivity functions integrated over [0, t]"}[share_mode])
-    st.altair_chart(share_bars(t[idx], Pi, labels, rel_names, colors, t_label=ctx.t_label("t"),
-                               what=share_what, mode=theme()))
-    st.caption("One bar per time interval, one panel per temperature"
-               + (f" (the last is the storage temperature {fmt_T(extra[0])})" if extra else "")
-               + ": the segments are the parameters' shares of the squared sensitivities, "
-               + ("at the middle of the interval" if share_mode == "point"
-                  else "accumulated from t = 0 to the end of the interval")
-               + ", and add up to 100%. No bar: no parameter has any effect yet."
-               + (" The bars use the sensitivity functions, also when the curves show 1 SD: "
-                  "the variance explained by correlated estimates does not add up to 100%."
-                  if how == "sd" else ""))
+    st.caption(f"Parameters in the parameterisation of the estimators. {rate} {len(runs)} runs on "
+               f"{len(set(T for T, _ in runs))} temperatures"
+               + (f"; dashed: the storage temperature {fmt_T(extra[0])}" if extra else "")
+               + (f"; grey band: beyond the study (t > {ctx.grid.t_h:g})"
+                  if H > ctx.grid.t_h else "")
+               + ". Hover for every temperature's values at a time.")

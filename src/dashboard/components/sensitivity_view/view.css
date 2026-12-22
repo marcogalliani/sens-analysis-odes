@@ -1,0 +1,75 @@
+.sv-root { --fg: var(--st-text-color, #31333f); --bg: var(--st-background-color, #ffffff);
+  --bd: var(--st-border-color, rgba(49, 51, 63, .2)); --acc: var(--st-primary-color, #ff4b4b);
+  --muted: color-mix(in srgb, var(--fg) 60%, transparent);
+  --faint: color-mix(in srgb, var(--fg) 13%, transparent);
+  font-family: var(--st-font, "Source Sans Pro", sans-serif); color: var(--fg); font-size: 14px;
+  position: relative; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 176px; column-gap: 10px; }
+.cell { position: relative; min-width: 0; }
+svg { display: block; user-select: none; cursor: crosshair; }
+svg text { fill: var(--fg); font-size: 11px; font-family: inherit; }
+svg text.m { fill: var(--muted); }
+svg text.ttl { font-size: 13px; font-weight: 600; }
+svg text.sub { fill: var(--muted); font-size: 12px; }
+svg text.halo { paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+svg text.cnt { font-size: 10px; font-weight: 600; }
+svg text.msg { fill: var(--muted); font-size: 13px; }
+
+/* legend beside the design */
+.legend { font-size: 12px; padding-top: 30px; line-height: 1.25; }
+.legend .row { display: flex; align-items: center; gap: 7px; margin: 0 0 5px; }
+.legend .ln { width: 18px; height: 0; border-top: 2px solid var(--c); }
+.legend .ln.dash { border-top-style: dashed; }
+.legend .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg); margin: 0 4px 0 5px; }
+.legend .k { color: var(--muted); }
+
+/* sliders */
+.sl { outline: none; position: relative; touch-action: none; }
+.sl:focus-visible .thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 35%, transparent); }
+.track { position: absolute; background: var(--faint); border-radius: 2px; }
+.stop { position: absolute; cursor: pointer; color: var(--muted); font-size: 12.5px; white-space: nowrap;
+  line-height: 1.15; }
+.stop::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--bg); border: 1.5px solid var(--muted); box-sizing: border-box; }
+.stop:hover { color: var(--fg); }
+.stop.on { color: var(--fg); font-weight: 600; }
+.stop.off { opacity: .4; cursor: not-allowed; }
+.thumb { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--acc);
+  border: 2px solid var(--bg); box-sizing: border-box; pointer-events: none;
+  transition: top .12s ease, left .12s ease; }
+.cap { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted); }
+
+/* vertical: parameters, labels to the right of the track */
+.vs { margin-left: 4px; }
+.vs .track { left: 7px; width: 3px; }
+.vs .stop { left: 0; padding-left: 22px; transform: translateY(-50%); }
+.vs .stop::before { left: 5px; top: calc(50% - 3.5px); }
+.vs .thumb { left: 0.5px; transform: translateY(-50%); }
+.vs .cap { position: absolute; left: 0; top: 0; }
+
+/* horizontal: measures, labels under the track */
+.hs { height: 58px; margin-top: 4px; }
+.hs .track { top: 22px; height: 3px; }
+.hs .stop { top: 16px; padding-top: 14px; transform: translateX(-50%); text-align: center; }
+.hs .stop::before { top: 3px; left: calc(50% - 3.5px); }
+.hs .stop.first { transform: none; text-align: left; }
+.hs .stop.first::before { left: -3px; }
+.hs .stop.last { transform: translateX(-100%); text-align: right; }
+.hs .stop.last::before { left: auto; right: -4px; }
+.hs .thumb { top: 15.5px; transform: translateX(-50%); }
+.hs .cap { position: absolute; left: 0; top: 0; }
+.opts { font-size: 12px; color: var(--muted); padding-top: 18px; }
+.opts label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.desc { color: var(--muted); font-size: 12.5px; margin-top: 2px; line-height: 1.4; }
+
+.tip { position: absolute; pointer-events: none; background: var(--bg); border: 1px solid var(--bd);
+  border-radius: 6px; padding: 5px 8px; font-size: 12px; line-height: 1.35; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14); z-index: 2; }
+.tip table { border-collapse: collapse; }
+.tip td { padding: 0 0 0 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.tip td:first-child { padding: 0; text-align: left; }
+.tip th { padding: 0 0 2px 10px; font-weight: 400; color: var(--muted); text-align: right; }
+.tip .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px;
+  background: var(--c); }
+.tip .k { color: var(--muted); }
