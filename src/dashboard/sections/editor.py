@@ -1,4 +1,4 @@
-"""Design tab: the design library, the interactive design editor and, below it, the optimal design.
+"""Design tab: the design library and the interactive design editor.
 
 The editor draws the degradation curve of every temperature over the study window, with the
 sampling runs on top: it is also the curve visualisation of the model at the sidebar's parameters.
@@ -15,7 +15,6 @@ from ...model import R_GAS
 from .. import cache, state
 from ..components.design_editor import design_editor, payload
 from ..plots import fmt_T
-from . import optimal
 from .common import current_design
 from .correlations import current_log_lam, evaluate, kref_at_reference
 
@@ -117,5 +116,3 @@ def render(ctx):
     runs, _ = current_design(ctx)
     rates_slot = _library_bar(ctx, runs)
     _editor(ctx, rates_slot)
-    st.markdown("##### Optimal design")
-    optimal.render(ctx)

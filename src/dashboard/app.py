@@ -1,8 +1,8 @@
 """Streamlit app: a single page.
 
 The sidebar sets the model and its operating point. The main area shows the model's equations,
-the experimental design (tabs: design, with the editor, the prediction target and the optimal
-design below it; compare designs) and, below it,
+the experimental design (tabs: design, with the editor and the prediction target; optimal &
+compare, with the optimal design above the comparison of designs) and, below it,
 the parameter correlations of the current design, recomputed after every edit, and the local
 sensitivity analysis of the trajectories (which parameter matters, and where).
 """
@@ -14,9 +14,9 @@ from .sections import compare, correlations, editor, model, optimal, sensitivity
 from .widgets import about, keep_state
 
 DESIGN_TABS = (
-    # section, tab label: the Design tab also renders the optimal design below the editor
+    # section, tab label: the second tab renders the optimal design above the comparison
     (editor, "Design"),
-    (compare, "Compare designs"),
+    (compare, "Optimal & compare designs"),
 )
 
 DESIGN_ABOUT = """

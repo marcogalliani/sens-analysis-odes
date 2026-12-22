@@ -1,4 +1,4 @@
-"""Optimal design, below the editor in the Design tab: a locally optimal exact design at the
+"""Optimal design, at the top of the Optimal & compare tab: a locally optimal exact design at the
 current parameters."""
 
 from collections import Counter

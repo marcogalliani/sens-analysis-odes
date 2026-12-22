@@ -1,9 +1,11 @@
-"""Compare tab: efficiencies of the current design and of the library designs."""
+"""Optimal & compare tab: the optimal design, then the efficiencies of the current design and of
+the library designs."""
 
 import streamlit as st
 
 from .. import state
 from ..plots import design_map
+from . import optimal
 from .common import current_design, efficiency_df, map_rows, signature, theme
 
 ABOUT = """
@@ -16,6 +18,15 @@ $\\sigma\\sqrt{g^\\top M^{-1} g}$.
 
 
 def render(ctx):
+    # optimal first: a design it computes is saved to the library before the selection below is
+    # built, so it is compared in the same run
+    st.markdown("##### Optimal design")
+    optimal.render(ctx)
+    st.markdown("##### Compare designs")
+    _compare(ctx)
+
+
+def _compare(ctx):
     ss, lib = st.session_state, state.library()
     P = f"p:{ctx.preset.key}:"
     options = ["current"] + list(lib)
