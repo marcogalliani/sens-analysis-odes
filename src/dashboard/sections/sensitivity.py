@@ -7,10 +7,12 @@ cached evaluation as the correlations. The runs of the current design are overla
 sensitivities are the rows of the NLS information (same state nodes, same integration grid), which
 also give the covariance of the 1 SD perturbation.
 
-One figure (components/sensitivity_view): the current design on top, as in the design editor, and
-below it one measure of one parameter on the same time axis. A vertical slider picks the parameter,
-a horizontal one the measure: sensitivity function, 1 SD effect, percentage influence at each time,
-percentage influence over [0, t].
+One figure (components/sensitivity_view), three panels on one time axis: the current design, as in
+the design editor; one measure of one parameter; the composition of the influences of all
+parameters as 100%-stacked bars, one strip per temperature. A vertical slider picks the parameter
+(highlighted in the bars), a horizontal one the measure: sensitivity function, 1 SD effect,
+percentage influence at each time, percentage influence over [0, t] (the bars follow: at each time,
+or over [0, t] at the last stop).
 """
 
 import numpy as np
@@ -36,7 +38,10 @@ $y(t)$ of every included temperature with the runs on the curves (size: replicat
 panel shows one measure of one parameter on the same time axis, one line per temperature, and
 its value at the runs. The **vertical slider** picks the parameter, the **horizontal slider** the
 measure, from the raw sensitivity function to the percentage influence. Hover either panel to read
-every temperature at a time. *Same y-scale for every parameter* keeps the bottom axis fixed while
+every temperature at a time. The third panel is the **composition** of the influences of all
+parameters, one 100%-stacked bar per time interval and one strip per temperature, the selected
+parameter highlighted; it shows the influence at each time, or over $[0, t]$ when the horizontal
+slider is at its last stop. Hover a bar for its composition. *Same y-scale for every parameter* keeps the bottom axis fixed while
 the parameter changes, so magnitudes compare; the influences are always on $[0, 100\%]$.
 
 For the output $v$ (the measured $y$, or the conversion $\alpha$) at temperature $T$:
@@ -79,6 +84,7 @@ two act against each other.
 OUTPUTS = {"y": "measured y", "x": "conversion α"}
 N_PLOT = 801                 # output points of the trajectories
 N_SEND = 401                 # of which at most this many are drawn
+N_BARS = 40                  # time intervals of the compositional bars
 HORIZON_MAX = 10             # 'Plot up to t' ≤ HORIZON_MAX · max(t_h, t_pred)
 RESOLUTION_TOL = 0.01        # relative change of the run sensitivities when the RK4 step is halved
 
@@ -316,6 +322,13 @@ def render(ctx):
                          E_runs_sd=E_runs_sd, run_temp=run_temp, run_t=run_t,
                          lnA_key="kref" if mode == "lnA" else None)
 
+    # compositional bars: the influences of all parameters, one bar per time interval, at its
+    # middle (influence at t) or accumulated to its end (influence over [0, t])
+    idx = np.unique(np.linspace(0, len(t) - 1, N_BARS + 1).round().astype(int))
+    bars = {"keys": rel, "edges": num(t[idx], 7),
+            "point": num(100 * lsa.shares(E_rel[:, (idx[:-1] + idx[1:]) // 2]), 4),
+            "cum": num(100 * lsa.cumulative_shares(t, E_rel)[:, idx[1:]], 4)}
+
     # thin for transport (the run values come from the full grid)
     keep = np.unique(np.r_[np.linspace(0, len(t) - 1, min(len(t), N_SEND)).round().astype(int)])
     for m in measures:
@@ -330,8 +343,8 @@ def render(ctx):
         "runs": dots,
         "pred": ({"t": float(ctx.t_pred), "T": float(ctx.T_pred), "y": float(y_pred)}
                  if ctx.t_pred <= H * (1 + 1e-9) else None),
-        "params": [{"key": k, "name": names[k]} for k in params],
-        "measures": measures,
+        "params": [{"key": k, "name": names[k], "ci": keys.index(k)} for k in params],
+        "measures": measures, "bars": bars,
     }, key=f"sensitivity_view_{ctx.preset.key}")
 
     rate = reference_text(ctx, ev)

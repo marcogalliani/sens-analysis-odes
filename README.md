@@ -21,7 +21,8 @@ Features:
   the design editor) and, on the same time axis below it, one measure of one parameter per temperature. A vertical
   slider picks the parameter, a horizontal one the measure: the sensitivity function ∂y/∂ln θ, the effect of 1 SD
   of the NLS estimate on the current design (with its correlations, bounded by the SD of the prediction), and the
-  percentage influence s²/Σs² at each time or cumulated over [0, t].
+  percentage influence s²/Σs² at each time or cumulated over [0, t]. A third panel shows the composition of the
+  influences of all parameters as 100%-stacked bars, one strip per temperature.
 
 The tools share a single page, below the equations of the selected model: the degradation curves are drawn in the design editor, with the sampling runs on
 top and the prediction target beyond the study, and the correlation matrices below it are recomputed after every change of the design. The sensitivity analysis closes the page. The Design tab holds

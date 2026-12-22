@@ -4,6 +4,10 @@
 // every (measure, parameter) curve is in `data`, so sliders and hover never rerun the script.
 const LIGHT = ["#86b6ef", "#2a78d6", "#0d366b"];   // ordinal blue, cold → hot (as the editor)
 const DARK  = ["#184f95", "#3987e5", "#cde2fb"];
+// parameter hues in fixed order (as the old share bars), stepped per surface
+const CATEGORICAL = {
+  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  dark:  ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"] };
 const fmtT = T => `${+(+T).toFixed(1)} °C`;
 const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
 function ramp(stops, v) {
@@ -46,6 +50,9 @@ export default function (component) {
   // rows of every curve array: the included temperatures, then the storage temperature (dashed)
   const rows = temps.map(T => ({ T, label: fmtT(T), color: colorOf(T), dash: false }));
   if (d.storage != null) rows.push({ T: d.storage, label: `storage ${fmtT(d.storage)}`, color: "var(--fg)", dash: true });
+  const pal = CATEGORICAL[dark ? "dark" : "light"];
+  const pcolor = key => { const p = P.find(q => q.key === key); return pal[(p ? p.ci : 0) % pal.length]; };
+  const B = d.bars, nb = B.edges.length - 1;
 
   root.innerHTML = `
     <div class="grid">
@@ -53,12 +60,14 @@ export default function (component) {
       <div class="legend"></div>
       <div class="cell"><svg class="bot"></svg></div>
       <div class="sl vs" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Parameter"></div>
+      <div class="cell"><svg class="bars"></svg></div>
+      <div></div>
       <div class="hs"><div class="sl in" role="slider" tabindex="0" aria-orientation="horizontal" aria-label="Measure"></div></div>
       <div class="opts"><label><input type="checkbox" class="shared"> same y-scale for every parameter</label></div>
     </div>
     <div class="desc"></div>
     <div class="tip" hidden></div>`;
-  const svgT = root.querySelector("svg.top"), svgB = root.querySelector("svg.bot");
+  const svgT = root.querySelector("svg.top"), svgB = root.querySelector("svg.bot"), svgC = root.querySelector("svg.bars");
   const vs = root.querySelector(".vs"), hs = root.querySelector(".hs .in"), tip = root.querySelector(".tip");
   const shared = root.querySelector(".shared");
   hs.style.cssText = "position:relative;height:100%;margin:0 14px 0 64px";
@@ -71,7 +80,9 @@ export default function (component) {
     (d.pred ? `<div class="row"><span style="width:18px;text-align:center">◆</span><span class="k">prediction target</span></div>` : "");
 
   // ── geometry ─────────────────────────────────────────────────────────────────────────────
-  const M = { l: 64, r: 14 }, TOP = { t: 26, h: 190, b: 12 }, BOT = { t: 26, h: 200, b: 38 };
+  const M = { l: 64, r: 14 }, TOP = { t: 26, h: 190, b: 12 }, BOT = { t: 26, h: 200, b: 12 },
+        BARS = { t: 30, row: 30, gap: 7, b: 38 };
+  const barsH = () => rows.length * (BARS.row + BARS.gap) - BARS.gap;
   let G = null;
   const measure = () => Ms.find(m => m.id === S.measure);
   const param = () => P.find(p => p.key === S.param);
@@ -155,7 +166,7 @@ export default function (component) {
     const title = p ? m.titles[p.key] || m.label : m.label;
     let s = `<text class="ttl" x="${M.l}" y="15">${title}</text>`;
     s += frame(X, Y, BOT.t, BOT.h, m.percent ? [0, 25, 50, 75, 100] : niceTicks(a, b, 4),
-               m.percent ? v => `${v}%` : tick, { labels: true, ytitle: m.axis });
+               m.percent ? v => `${v}%` : tick, { labels: false, ytitle: m.axis });
     if (!m.percent) s += `<line x1="${M.l}" x2="${M.l + G.pw}" y1="${Y(0)}" y2="${Y(0)}" style="stroke:var(--muted)" opacity=".6"/>`;
     const msg = m.why || (p && m.missing[p.key]) || (!p ? "No parameter to show." : null);
     if (msg) {
@@ -175,6 +186,39 @@ export default function (component) {
     root.querySelector(".desc").innerHTML = m.desc + (bound && !msg ? " Dotted: the SD √V of the prediction, which bounds every effect." : "");
   }
 
+  // ── third panel: the composition of the influences, one 100%-stacked strip per temperature ──
+  const cumBars = () => S.measure === "cum";
+  function drawBars() {
+    const X = G.X, Pi = cumBars() ? B.cum : B.point, sel = B.keys.includes(S.param) ? S.param : null;
+    const name = k => P.find(p => p.key === k).name;
+    let s = `<text class="ttl" x="${M.l}" y="15">Composition of the influences ${cumBars() ? "over [0, t]" : "at each time"}</text>`;
+    const sub = `100%-stacked, one strip per temperature${sel ? `; highlighted: ${name(sel)}` : ""}`;
+    s += `<text class="sub" x="${M.l + G.pw}" y="15" text-anchor="end">${sub}</text>`;
+    const ph = barsH();
+    s += frame(X, () => 0, BARS.t, ph, [], tick, { labels: true, ytitle: "" });
+    rows.forEach((r, k) => {
+      const y0 = BARS.t + k * (BARS.row + BARS.gap);
+      const lab = r.dash ? `<tspan x="${M.l - 8}" dy="-0.2em">storage</tspan><tspan x="${M.l - 8}" dy="1.15em">${fmtT(r.T)}</tspan>` : r.label;
+      s += `<text class="m" x="${M.l - 8}" y="${y0 + BARS.row / 2 + 4}" text-anchor="end">${lab}</text>`;
+      for (let b = 0; b < nb; b++) {
+        const sh = Pi[k][b];
+        if (!sh || sh.some(v => v == null)) continue;
+        const pad = 0.1 * (B.edges[b + 1] - B.edges[b]);
+        const xa = X(B.edges[b] + pad), w = Math.max(0.5, X(B.edges[b + 1] - pad) - xa);
+        let acc = 0;
+        sh.forEach((v, j) => {
+          const hgt = v / 100 * BARS.row, key = B.keys[j];
+          if (hgt > 0) s += `<rect x="${xa}" y="${y0 + BARS.row - (acc + v) / 100 * BARS.row}" width="${w}" height="${hgt}" fill="${pcolor(key)}"
+                               style="stroke:var(--bg)" stroke-width=".6" opacity="${sel && key !== sel ? .5 : 1}"/>`;
+          acc += v;
+        });
+      }
+    });
+    s += `<g class="hov"></g>`;
+    svgC.setAttribute("width", G.W); svgC.setAttribute("height", BARS.t + ph + BARS.b); svgC.innerHTML = s;
+  }
+  const drawLower = () => { drawBottom(); drawBars(); };
+
   // ── sliders ──────────────────────────────────────────────────────────────────────────────
   // one stop per item; the thumb sits on the selected one; click, drag or arrow keys move it,
   // skipping disabled stops
@@ -183,7 +227,7 @@ export default function (component) {
     const len = vertical ? BOT.h - 24 : null;
     el.innerHTML = `<div class="cap">${cap}</div><div class="track"></div>` +
       items.map((it, i) => `<div class="stop ${i === 0 ? "first" : ""} ${i === n - 1 ? "last" : ""} ${it.off ? "off" : ""}"
-                                 data-i="${i}" title="${it.tip || ""}">${it.label}</div>`).join("") + `<div class="thumb"></div>`;
+                                 data-i="${i}" title="${it.tip || ""}">${it.html || it.label}</div>`).join("") + `<div class="thumb"></div>`;
     const track = el.querySelector(".track"), thumb = el.querySelector(".thumb");
     const off = vertical ? BOT.t + 12 : 0;            // vertical: aligned with the plot area
     if (vertical) {
@@ -199,7 +243,7 @@ export default function (component) {
       el.setAttribute("aria-valuemin", 0); el.setAttribute("aria-valuemax", n - 1);
       el.setAttribute("aria-valuenow", i); el.setAttribute("aria-valuetext", i >= 0 ? items[i].label : "");
     };
-    const pick = i => { if (i >= 0 && i < n && !items[i].off) { items[i].pick(); update(); drawBottom(); } };
+    const pick = i => { if (i >= 0 && i < n && !items[i].off) { items[i].pick(); update(); drawLower(); } };
     const nearest = e => {
       const r = el.getBoundingClientRect();
       const f = vertical ? (e.clientY - r.top - off) / len : (e.clientX - r.left) / r.width;
@@ -235,6 +279,8 @@ export default function (component) {
     };
     mark(svgT.querySelector(".hov"), TOP.t, TOP.h, G.Yt, d.y);
     mark(svgB.querySelector(".hov"), BOT.t, BOT.h, G.Yb, cur);
+    mark(svgC.querySelector(".hov"), BARS.t, barsH(), null, null);
+    if (svg === svgC) return barTip(e, d.t[i]);
     const unitM = m.percent ? "%" : "";
     tip.innerHTML = `<b>t = ${val(d.t[i])}${d.unit ? " " + d.unit : ""}</b>
       <table><tr><th></th><th>y</th><th>${cur ? m.shorts[p.key] : ""}</th></tr>` +
@@ -247,11 +293,29 @@ export default function (component) {
     tip.style.left = `${px + 16 + tw > rr.width ? px - tw - 16 : px + 16}px`;
     tip.style.top = `${Math.max(0, py - 20)}px`;
   }
+  // over the bars: the composition of the strip under the pointer, in the bin of the pointer
+  function barTip(e, t) {
+    const r = svgC.getBoundingClientRect(), my = e.clientY - r.top;
+    const k = Math.floor((my - BARS.t + BARS.gap / 2) / (BARS.row + BARS.gap));
+    let b = B.edges.findIndex((x, j) => j < nb && t >= x && t <= B.edges[j + 1]);
+    if (k < 0 || k >= rows.length || b < 0) { tip.hidden = true; return; }
+    const sh = (cumBars() ? B.cum : B.point)[k][b], rw = rows[k];
+    const when = cumBars() ? `over [0, ${val(B.edges[b + 1])}]` : `t ∈ [${val(B.edges[b])}, ${val(B.edges[b + 1])}]`;
+    tip.innerHTML = `<b>${rw.label}</b> <span class="k">· influence ${when}</span><table>` +
+      (sh && !sh.some(v => v == null)
+        ? B.keys.map((key, j) => ({ key, v: sh[j] })).sort((a, c) => c.v - a.v).map(({ key, v }) =>
+            `<tr><td><i class="sw sqr" style="--c:${pcolor(key)}"></i>${P.find(p => p.key === key).name}</td><td>${v.toFixed(1)}%</td></tr>`).join("")
+        : `<tr><td class="k">no parameter has any effect yet</td></tr>`) + `</table>`;
+    tip.hidden = false;
+    const rr = root.getBoundingClientRect(), px = e.clientX - rr.left, py = e.clientY - rr.top, tw = tip.offsetWidth;
+    tip.style.left = `${px + 16 + tw > rr.width ? px - tw - 16 : px + 16}px`;
+    tip.style.top = `${Math.max(0, py - 20)}px`;
+  }
   function unhover() {
     tip.hidden = true;
     root.querySelectorAll(".hov").forEach(g => g.innerHTML = "");
   }
-  [svgT, svgB].forEach(s => { s.onpointermove = hover; s.onpointerleave = unhover; });
+  [svgT, svgB, svgC].forEach(s => { s.onpointermove = hover; s.onpointerleave = unhover; });
 
   shared.checked = S.shared;
   shared.onchange = () => { S.shared = shared.checked; drawBottom(); };
@@ -259,9 +323,9 @@ export default function (component) {
   function draw() {
     const cell = svgT.parentElement, W = Math.max(380, cell.clientWidth || 800), pw = W - M.l - M.r;
     G = { W, pw, X: t => M.l + t / d.H * pw, xt: niceTicks(0, d.H, Math.max(3, Math.round(pw / 90))) };
-    drawTop(); drawBottom();
+    drawTop(); drawBottom(); drawBars();
   }
-  slider(vs, P.map(p => ({ label: p.name, on: () => S.param === p.key, pick: () => { S.param = p.key; } })), true, "Parameter");
+  slider(vs, P.map(p => ({ label: p.name, html: `<i class="sq" style="--c:${pal[p.ci % pal.length]}"></i>${p.name}`, on: () => S.param === p.key, pick: () => { S.param = p.key; } })), true, "Parameter");
   slider(hs, Ms.map(m => ({ label: m.label, off: !!m.why, tip: m.why || m.desc.replace(/<[^>]+>/g, ""),
                             on: () => S.measure === m.id, pick: () => { S.measure = m.id; } })), false, "Measure");
   draw();

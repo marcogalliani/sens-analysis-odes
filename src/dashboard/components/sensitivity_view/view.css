@@ -22,6 +22,8 @@ svg text.msg { fill: var(--muted); font-size: 13px; }
 .legend .ln.dash { border-top-style: dashed; }
 .legend .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--fg); margin: 0 4px 0 5px; }
 .legend .k { color: var(--muted); }
+.sq { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c);
+  margin-right: 5px; vertical-align: -1px; }
 
 /* sliders */
 .sl { outline: none; position: relative; touch-action: none; }
@@ -73,3 +75,4 @@ svg text.msg { fill: var(--muted); font-size: 13px; }
 .tip .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px;
   background: var(--c); }
 .tip .k { color: var(--muted); }
+.tip .sw.sqr { border-radius: 2px; }
